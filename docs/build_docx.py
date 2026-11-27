@@ -30,7 +30,8 @@ def clear_inline(text):
 
 
 def add_rich(par, text, size=10.5, color=INK):
-    """支持 **加粗** 的行内解析。"""
+    """支持 **加粗** 的行内解析（去掉 Markdown 反引号）。"""
+    text = text.replace('`', '')
     pos = 0
     for m in re.finditer(r'\*\*(.+?)\*\*', text):
         if m.start() > pos:
@@ -91,11 +92,28 @@ def build():
                 table = doc.add_table(rows=0, cols=n)
                 table.style = 'Table Grid'
                 table.alignment = WD_TABLE_ALIGNMENT.CENTER
+                table.autofit = False
+                layout = OxmlElement('w:tblLayout')
+                layout.set(qn('w:type'), 'fixed')
+                table._tbl.tblPr.append(layout)
+                widths = {2: [Cm(3.8), Cm(12.4)],
+                          3: [Cm(3.2), Cm(8.2), Cm(4.8)],
+                          4: [Cm(2.8), Cm(4.6), Cm(4.4), Cm(4.4)]}.get(
+                    n, [Cm(16.2 / n)] * n)
+                for j, w in enumerate(widths):
+                    table.columns[j].width = w
                 for r_idx, cells in enumerate(rows):
                     cells = (cells + [''] * n)[:n]
                     row = table.add_row()
+                    trPr = row._tr.get_or_add_trPr()
+                    cant = OxmlElement('w:cantSplit')
+                    trPr.append(cant)
+                    if r_idx == 0:
+                        th = OxmlElement('w:tblHeader')
+                        trPr.append(th)
                     for c_idx, val in enumerate(cells):
                         cell = row.cells[c_idx]
+                        cell.width = widths[c_idx]
                         cell.text = ''
                         p = cell.paragraphs[0]
                         p.paragraph_format.space_before = Pt(3)

@@ -54,9 +54,20 @@ python -m http.server 8000
 ├─ index.html          页面结构
 ├─ assets/style.css    视觉规范与响应式布局
 ├─ js/app.js           计时、陪伴、复盘、打卡全部逻辑
-├─ docs/               项目说明文档、简介、提示词记录
+├─ docs/               项目说明文档、路演 PPT、提示词记录、自查清单
 └─ traces/             开发留痕截图（TRAE 开发过程 + 运行截图）
 ```
+
+## 提交材料一览
+
+| 材料 | 文件 |
+|---|---|
+| 可运行 Demo | `index.html`（双击即开） |
+| 项目说明文档 | `docs/项目说明文档_专注陪伴型学习机器人.docx` |
+| 路演 PPT | `docs/路演PPT_专注陪伴型学习机器人.pptx`（6 页，16:9） |
+| 开发提示词 PDF | `docs/开发提示词记录.pdf` |
+| TRAE 开发截图 | `traces/trae_01` – `trae_06` |
+| 参赛包自查清单 | `docs/参赛包自查清单.md` |
 
 ## 开发与留痕
 
