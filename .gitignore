@@ -1,0 +1,15 @@
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 生成物（可由 docs/build_*.py 重新生成）
+docs/_preview/
+docs/_prompts_print.html
+docs/deck_hero.png
+
+# 本地密钥（若曾写入）
+*.env
+.env.local

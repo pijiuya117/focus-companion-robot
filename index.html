@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>专注陪伴型学习机器人</title>
+<meta name="description" content="面向学生的 AI 陪伴式专注学习工具：任务、计时、陪伴、复盘、打卡一条闭环。" />
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">专</div>
+      <div class="brand-text">
+        <h1>专注陪伴型学习机器人</h1>
+        <p class="sub">每日专注 · 稳步前行</p>
+      </div>
+    </div>
+    <div class="today" id="todayDate"></div>
+  </header>
+
+  <main class="grid">
+
+    <!-- 1 任务与时长 -->
+    <section class="card setup" id="setupCard">
+      <h2>今天要专注什么</h2>
+      <label class="field">
+        <span class="label">学习任务</span>
+        <input id="taskInput" type="text" maxlength="40" placeholder="例如：复习教育学第三章 / 画产品草图" />
+      </label>
+
+      <div class="field">
+        <span class="label">专注时长</span>
+        <div class="chips" id="durationChips">
+          <button type="button" class="chip" data-min="15">15 分钟</button>
+          <button type="button" class="chip is-active" data-min="25">25 分钟</button>
+          <button type="button" class="chip" data-min="40">40 分钟</button>
+          <button type="button" class="chip" data-min="60">60 分钟</button>
+        </div>
+      </div>
+
+      <button class="btn primary" id="startBtn">开始专注</button>
+      <p class="hint">开始后机器人会安静待着，只有你主动说“走神了”，它才会轻轻提醒你。</p>
+    </section>
+
+    <!-- 2 计时 -->
+    <section class="card timer" id="timerCard">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="time" id="timeText">25:00</div>
+          <div class="state" id="stateText">准备开始</div>
+        </div>
+      </div>
+      <div class="task-now" id="taskNow">还没有选择任务</div>
+      <div class="timer-actions">
+        <button class="btn ghost" id="pauseBtn" disabled>暂停</button>
+        <button class="btn danger" id="finishBtn" disabled>结束学习</button>
+      </div>
+    </section>
+
+    <!-- 3 陪伴对话 -->
+    <section class="card chat">
+      <div class="chat-head">
+        <h2>专注陪伴</h2>
+        <span class="bot-state" id="botStatus">待机</span>
+      </div>
+      <div class="messages" id="messages" aria-live="polite"></div>
+      <div class="quick" id="quickBtns">
+        <button type="button" data-act="distracted">走神了</button>
+        <button type="button" data-act="back">我回来了</button>
+        <button type="button" data-act="tired">有点累</button>
+        <button type="button" data-act="rest">想休息一下</button>
+      </div>
+      <form class="chat-input" id="chatForm" autocomplete="off">
+        <input id="chatInput" type="text" placeholder="和它说句话…" />
+        <button class="btn primary sm" type="submit">发送</button>
+      </form>
+    </section>
+
+    <!-- 4 记录 -->
+    <section class="card records">
+      <div class="rec-head">
+        <h2>专注记录</h2>
+        <button type="button" class="link" id="exportBtn">导出数据</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b id="streakNum">0</b><span>连续天数</span></div>
+        <div class="stat"><b id="todayNum">0</b><span>今日分钟</span></div>
+        <div class="stat"><b id="totalNum">0</b><span>累计次数</span></div>
+      </div>
+
+      <div class="week" id="weekChart"></div>
+      <ul class="rec-list" id="recList">
+        <li class="empty">还没有专注记录，从今天开始吧</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <footer class="foot">
+    <span>专注陪伴型学习机器人 · AI+教育赛道</span>
+    <button type="button" class="link" id="settingsBtn">模型设置</button>
+  </footer>
+</div>
+
+<!-- 设置 -->
+<div class="dialog-mask" id="settingsMask" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <h3 id="settingsTitle">模型设置</h3>
+    <p class="dialog-tip">不填也能用：默认使用内置的陪伴话术引擎。填入任意 OpenAI 兼容接口后，复盘与对话会由大模型生成，Key 只存在本机浏览器。</p>
+    <label class="field"><span class="label">接口地址</span>
+      <input id="apiBase" type="text" placeholder="https://api.deepseek.com/v1" />
+    </label>
+    <label class="field"><span class="label">模型名称</span>
+      <input id="apiModel" type="text" placeholder="deepseek-chat" />
+    </label>
+    <label class="field"><span class="label">API Key</span>
+      <input id="apiKey" type="password" placeholder="sk-..." />
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" id="settingsCancel">取消</button>
+      <button type="button" class="btn primary" id="settingsSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
