@@ -11,6 +11,7 @@ EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 
 def inline(t):
     t = htmlmod.escape(t)
+    t = re.sub(r'`(.+?)`', r'<code>\1</code>', t)
     t = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', t)
     return t
 
@@ -75,6 +76,8 @@ blockquote { margin:8pt 0 10pt; padding:10pt 12pt; background:#FBF8F1;
 blockquote::before { content:"原文"; display:block; font-size:8pt; color:#A08A6C;
              letter-spacing:1px; margin-bottom:3pt; }
 strong { color:#24403A; }
+code { font-family: Consolas, "Microsoft YaHei", monospace; color:#3F6F68;
+       background:#F1EFE8; padding:0 2pt; border-radius:2pt; }
 table { width:100%; border-collapse:collapse; margin:6pt 0 12pt; font-size:9.5pt; }
 th { background:#58857E; color:#fff; font-weight:600; text-align:left;
      padding:6pt 7pt; }
