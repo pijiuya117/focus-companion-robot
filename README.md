@@ -78,6 +78,22 @@ node server.js
 > 注意：部分厂商接口的 CORS 预检不放行浏览器直连（智谱就是这种情况），所以正式演示建议用方式 A。
 > 两种方式都失败时，会自动回退到内置话术，演示不会中断。
 
+## 部署到公网（让别人也能打开，并且是同一个域名）
+
+页面本身是纯静态的，随便一个静态托管都能跑；但「真模型对话」需要一个**同源的 `/api/chat`** 来绕开浏览器跨域限制。仓库里已经带好这两个函数，部署平台只要支持 Functions 就不改一行前端代码：
+
+- `functions/api/config.js` → `GET /api/config`：告诉页面云端已配好模型
+- `functions/api/chat.js` → `POST /api/chat`：把对话转发给 OpenAI 兼容接口
+
+以 **Cloudflare Pages**（免费）为例：
+
+1. Cloudflare 控制台 → Workers & Pages → 创建一个 Pages 项目 → 连接本仓库；
+2. 构建命令留空，输出目录填 `/`（纯静态，无构建）；
+3. Settings → Environment variables 加两条：`MODEL_API_KEY`（必填，加密保存）、`MODEL_NAME`（如 `glm-4-flash`）；
+4. 重新部署，拿到 `xxx.pages.dev` 链接。
+
+打开后页面会先跳出「已经连上模型（glm-4-flash）」，浏览器地址栏和接口同域，**不存在跨域问题，Key 也不会出现在任何前端文件里**。没配 Key 时 `config` 返回 `ok:false`，页面自动回退内置话术，照样能完整演示。
+
 ## 目录结构
 
 ```
@@ -85,6 +101,7 @@ node server.js
 ├─ index.html          页面结构
 ├─ index_单文件版.html  样式与脚本内联的单文件 Demo（双击即开，不依赖目录）
 ├─ server.js           本地演示服务：托管页面 + 模型代理（Key 只在服务端）
+├─ functions/api/      云端同源代理（部署到 Cloudflare Pages 等平台时自动生效）
 ├─ .local/model.json   本地模型配置（含 Key，已 git 忽略，不提交）
 ├─ assets/style.css    视觉规范与响应式布局
 ├─ js/app.js           计时、离开检测、陪伴对话、复盘、今日报告、打卡全部逻辑
@@ -100,7 +117,7 @@ node server.js
 | 项目说明文档 | `docs/项目说明文档_专注陪伴型学习机器人.docx` |
 | 路演 PPT | `docs/路演PPT_专注陪伴型学习机器人.pptx`（6 页，16:9） |
 | 开发提示词 PDF | `docs/开发提示词记录.pdf` |
-| TRAE 开发截图 | `traces/trae_01` – `trae_06` |
+| TRAE 开发截图 | `traces/trae_01` – `trae_11`（11 张）+ 运行截图 `ui_01` – `ui_05` |
 | 参赛包自查清单 | `docs/参赛包自查清单.md` |
 
 ## 开发与留痕
