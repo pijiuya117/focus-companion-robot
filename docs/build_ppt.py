@@ -268,8 +268,9 @@ def build():
         yy += 0.44
 
     rect(s, 8.3, 4.62, 4.2, 1.62, SOFT, None, 0.06)
-    txt(s, 8.65, 4.92, 3.6, 0.4, '谢谢，欢迎现场体验', 15, ACCENT_D, True, spacing=1.2)
-    txt(s, 8.65, 5.42, 3.6, 0.9, '队伍名称：tfboys\n张力元（队长）· 彭佳韵 · 张企乐', 10.5, ACCENT_D, spacing=1.7)
+    txt(s, 8.65, 4.86, 3.6, 0.4, '谢谢，欢迎现场体验', 15, ACCENT_D, True, spacing=1.2)
+    txt(s, 8.65, 5.30, 3.6, 0.5, '队伍名称：tfboys\n张力元（队长）· 彭佳韵 · 张企乐', 10.5, ACCENT_D, spacing=1.6)
+    txt(s, 8.65, 5.92, 3.6, 0.3, '在线 Demo：focus-companion-robot.pages.dev', 9, ACCENT_D, spacing=1.2)
     pagenum(s, 6)
 
     prs.save(OUT)
