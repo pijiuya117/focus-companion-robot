@@ -87,7 +87,10 @@
     <section class="card records">
       <div class="rec-head">
         <h2>专注记录</h2>
-        <button type="button" class="link" id="exportBtn">导出数据</button>
+        <div class="rec-actions">
+          <button type="button" class="link" id="reportBtn">今日报告</button>
+          <button type="button" class="link" id="exportBtn">导出数据</button>
+        </div>
       </div>
 
       <div class="stats">
@@ -115,6 +118,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <h3 id="settingsTitle">模型设置</h3>
     <p class="dialog-tip">不填也能用：默认使用内置的陪伴话术引擎。填入任意 OpenAI 兼容接口后，复盘与对话会由大模型生成，Key 只存在本机浏览器。</p>
+    <p class="dialog-tip">如果用 <code>node server.js</code> 打开本页，模型由本地服务直接提供，下面三格留空即可。</p>
     <label class="field"><span class="label">接口地址</span>
       <input id="apiBase" type="text" placeholder="https://api.deepseek.com/v1" />
     </label>

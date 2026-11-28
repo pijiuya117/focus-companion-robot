@@ -66,6 +66,14 @@
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
+  function humanGap(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return sec + ' 秒';
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return s ? m + ' 分 ' + s + ' 秒' : m + ' 分钟';
+  }
+
   /* ---------------- 状态 ---------------- */
   var state = {
     status: 'idle',
@@ -77,7 +85,11 @@
     pauseAccum: 0,
     distractions: 0,
     timerId: null,
-    chatBusy: false
+    chatBusy: false,
+    history: [],
+    aways: 0,
+    awaySec: 0,
+    awaySince: null
   };
 
   function recalcRemaining() {
@@ -114,6 +126,7 @@
     weekChart: $('weekChart'),
     recList: $('recList'),
     exportBtn: $('exportBtn'),
+    reportBtn: $('reportBtn'),
     settingsBtn: $('settingsBtn'),
     settingsMask: $('settingsMask'),
     apiBase: $('apiBase'),
@@ -178,6 +191,11 @@
     distB.textContent = data.distractions + ' 次';
     div.appendChild(line2);
     div.appendChild(distB);
+    if (data.aways) {
+      div.appendChild(document.createTextNode(
+        '，其中离开页面 ' + data.aways + ' 次、累计 ' + humanGap(data.awaySec || 0)
+      ));
+    }
     div.appendChild(document.createElement('br'));
 
     var adviceText = aiText || review.advice;
@@ -205,6 +223,8 @@
       minutes: record.minutes,
       planned: record.planned,
       distractions: record.distractions,
+      aways: record.aways || 0,
+      awaySec: record.awaySec || 0,
       startedAt: record.startedAt,
       endAt: record.endAt
     };
@@ -271,26 +291,48 @@
   }
 
   /* ---------------- 模型调用（可选） ---------------- */
+  /* 两种接法：
+   *   A. 用 node server.js 打开时，走本地服务的 /api/chat 代理，Key 只存在服务端；
+   *   B. 直接双击 index.html 时，按页面「模型设置」里填的地址 + Key 直连（部分厂商接口有跨域限制）。
+   */
+  var serverModel = { on: false, model: '' };
+
+  function detectServerModel() {
+    if (location.protocol === 'file:') return;
+    fetch('/api/config', { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (cfg) {
+      if (!cfg || !cfg.ok) return;
+      serverModel.on = true;
+      serverModel.model = cfg.model || '';
+      addMessage('已经连上模型（' + serverModel.model + '），可以随便跟我聊，不只是学习。', 'bot');
+    }).catch(function () { /* 没有本地服务就继续用内置话术 */ });
+  }
+
   function hasModel() {
+    if (serverModel.on) return true;
     return !!(store.settings.apiBase && store.settings.apiKey && store.settings.model);
   }
 
   function callModel(messages) {
-    var base = store.settings.apiBase.replace(/\/+$/, '');
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function () { controller.abort(); }, 12000);
+    var useServer = serverModel.on;
+    var url = useServer
+      ? '/api/chat'
+      : store.settings.apiBase.replace(/\/+$/, '') + '/chat/completions';
+    var headers = { 'Content-Type': 'application/json' };
+    if (!useServer) headers['Authorization'] = 'Bearer ' + store.settings.apiKey;
 
-    return fetch(base + '/chat/completions', {
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function () { controller.abort(); }, 20000);
+
+    return fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + store.settings.apiKey
-      },
+      headers: headers,
       body: JSON.stringify({
-        model: store.settings.model,
+        model: useServer ? serverModel.model : store.settings.model,
         messages: messages,
         temperature: 0.7,
-        max_tokens: 220
+        max_tokens: 500
       }),
       signal: controller.signal
     }).then(function (r) {
@@ -319,13 +361,21 @@
 
   function systemPrompt() {
     return [
-      '你是「专注陪伴型学习机器人」，面向大学生和备考学生。',
-      '语气温柔、安静、简短，不用感叹号堆情绪，不说教，不灌鸡汤，每次回复 2-3 行以内。',
-      '当前状态：' + state.status + '；任务：' + (state.task || '未设置') +
-        '；总时长：' + fmtDuration(state.duration / 60) + '；剩余：' + fmtClock(state.remaining) +
-        '；已记录走神次数：' + state.distractions + '。',
-      '只围绕专注学习陪伴，不主动发散闲聊。'
+      '你是「专注陪伴型学习机器人」，一个陪学生自习的 AI 伙伴，可以自称小专。',
+      '语气温柔、安静、口语化，不用感叹号堆情绪，不说教，不灌鸡汤，每次回复 2 到 4 行。',
+      '你可以接住学生的情绪、闲聊和提问，也可以聊学习以外的事，但始终站在陪着 ta 学习的位置上，不评判、不催逼。',
+      '当前上下文：状态 ' + state.status + '；任务 ' + (state.task || '还没设定') +
+        '；总时长 ' + fmtDuration(state.duration / 60) + '；剩余 ' + fmtClock(state.remaining) +
+        '；手动记录走神 ' + state.distractions + ' 次；离开页面 ' + (state.aways || 0) + ' 次。',
+      '现在是 ' + new Date().toLocaleString('zh-CN', { hour12: false }) + '，被问到时间就按这个回答，不要自己编。',
+      '如果对方问学习或专注方法，先给一句能马上照做的小建议，再简单解释原因。'
     ].join('\n');
+  }
+
+  function pushHistory(role, content) {
+    if (!content) return;
+    state.history.push({ role: role, content: content });
+    if (state.history.length > 12) state.history = state.history.slice(-12);
   }
 
   /* ---------------- 机器人回复 ---------------- */
@@ -348,22 +398,41 @@
 
     if (!hasModel()) { fallback(); return; }
 
-    var history = [{
-      role: 'system',
-      content: systemPrompt()
-    }, {
-      role: 'user',
-      content: userText || (act === 'distracted' ? '我走神了' : act === 'tired' ? '我有点累' : '我在学习')
-    }];
+    var userMsg = userText || (act === 'distracted' ? '我走神了' : act === 'tired' ? '我有点累' : '我在学习');
+    var history = [{ role: 'system', content: systemPrompt() }]
+      .concat(state.history.slice(-10))
+      .concat([{ role: 'user', content: userMsg }]);
 
     callModel(history).then(function (text) {
       addMessage(text, 'bot');
+      pushHistory('user', userMsg);
+      pushHistory('assistant', text);
       state.chatBusy = false;
       setBotState(state.status === 'running' ? '陪伴中' : '待机', state.status === 'running');
     }).catch(function () {
       fallback();
       toast('模型暂时没连上，已用内置话术');
     });
+  }
+
+  /* ---------------- 离开页面检测 ---------------- */
+  function markAway() {
+    if (state.status !== 'running') return;
+    if (state.awaySince) return;
+    state.awaySince = Date.now();
+  }
+
+  function markBack() {
+    if (!state.awaySince) return;
+    var gap = Date.now() - state.awaySince;
+    state.awaySince = null;
+    if (state.status !== 'running') return;
+    if (gap < 1500) return;
+    var sec = Math.round(gap / 1000);
+    state.aways += 1;
+    state.awaySec += sec;
+    addMessage('你刚刚离开了 ' + humanGap(sec) + '。不扣分，只是记下来——回来就好。', 'bot');
+    setBotState('陪伴中', true);
   }
 
   /* ---------------- 计时 ---------------- */
@@ -425,6 +494,10 @@
     state.pausedAt = null;
     state.pauseAccum = 0;
     state.distractions = 0;
+    state.history = [];
+    state.aways = 0;
+    state.awaySec = 0;
+    state.awaySince = null;
     _lastPaintRemaining = -1;
     _lastPaintedStatus = '';
 
@@ -467,6 +540,8 @@
 
     clearInterval(state.timerId);
 
+    if (state.awaySince) state.awaySince = null;
+
     if (auto) {
       state.remaining = 0;
     } else {
@@ -497,6 +572,8 @@
       startedAt: state.startedAt,
       endAt: now,
       distractions: state.distractions,
+      aways: state.aways,
+      awaySec: state.awaySec,
       completed: !!completed
     };
     store.records.unshift(record);
@@ -512,7 +589,9 @@
     var focusRate = Math.min(100, Math.round((r.minutes / r.planned) * 100));
     var level = focusRate >= 90 ? '完整' : focusRate >= 60 ? '基本完成' : '提前结束';
     var advice;
-    if (r.distractions >= 3) {
+    if (r.aways >= 2) {
+      advice = '这次离开页面 ' + r.aways + ' 次、累计 ' + humanGap(r.awaySec || 0) + '，多半是手机在拉你。下次把手机放到抽屉或书包里，只把计时器留在眼前。';
+    } else if (r.distractions >= 3) {
       advice = '这次走神 ' + r.distractions + ' 次，多半不是意志力问题，而是手机或环境在拉扯你。下次把手机放到伸手够不到的地方，试试只做 25 分钟。';
     } else if (r.distractions >= 1) {
       advice = '走神 ' + r.distractions + ' 次，属于正常范围。下次走神时先写下那个念头，再回来，会比硬压着更省力。';
@@ -624,6 +703,168 @@
     el.recList.appendChild(frag);
   }
 
+  /* ---------------- 今日报告 ---------------- */
+  function closeReport() {
+    var mask = document.getElementById('reportMask');
+    if (mask && mask.parentNode) mask.parentNode.removeChild(mask);
+  }
+
+  function reportRow(label, value) {
+    var row = document.createElement('div');
+    row.className = 'report-row';
+    var k = document.createElement('span');
+    k.className = 'report-k';
+    k.textContent = label;
+    var v = document.createElement('b');
+    v.className = 'report-v';
+    v.textContent = value;
+    row.appendChild(k);
+    row.appendChild(v);
+    return row;
+  }
+
+  function openReport() {
+    closeReport();
+    var today = dateKey();
+    var list = store.records.filter(function (r) { return r.date === today; });
+    var chronological = list.slice().reverse(); // 从早到晚
+
+    var mask = document.createElement('div');
+    mask.className = 'dialog-mask';
+    mask.id = 'reportMask';
+    var dialog = document.createElement('div');
+    dialog.className = 'dialog report-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+
+    var title = document.createElement('h3');
+    title.textContent = '今日报告';
+    dialog.appendChild(title);
+
+    var sub = document.createElement('p');
+    sub.className = 'dialog-tip';
+    sub.textContent = today + ' · 共 ' + list.length + ' 段专注';
+    dialog.appendChild(sub);
+
+    if (!list.length) {
+      var empty = document.createElement('p');
+      empty.className = 'report-empty';
+      empty.textContent = '今天还没有完成的专注段。先完整走完一段 25 分钟，报告就有内容了。';
+      dialog.appendChild(empty);
+    } else {
+      var minutes = list.reduce(function (s, r) { return s + r.minutes; }, 0);
+      var doneCount = list.filter(function (r) { return r.completed; }).length;
+      var dist = list.reduce(function (s, r) { return s + (r.distractions || 0); }, 0);
+      var aways = list.reduce(function (s, r) { return s + (r.aways || 0); }, 0);
+      var awaySec = list.reduce(function (s, r) { return s + (r.awaySec || 0); }, 0);
+
+      var grid = document.createElement('div');
+      grid.className = 'report-grid';
+      var kpis = [
+        ['专注时长', fmtDuration(minutes)],
+        ['完成段数', doneCount + ' / ' + list.length],
+        ['平均每段', Math.round(minutes / list.length) + ' 分钟'],
+        ['走神 / 离开', dist + ' 次 / ' + aways + ' 次']
+      ];
+      kpis.forEach(function (pair) {
+        var card = document.createElement('div');
+        card.className = 'report-kpi';
+        var b = document.createElement('b');
+        b.textContent = pair[1];
+        var s = document.createElement('span');
+        s.textContent = pair[0];
+        card.appendChild(b);
+        card.appendChild(s);
+        grid.appendChild(card);
+      });
+      dialog.appendChild(grid);
+
+      // 按结束小时聚合
+      var hours = {};
+      chronological.forEach(function (r) {
+        var h = new Date(r.endAt || r.startedAt).getHours();
+        if (!hours[h]) hours[h] = { minutes: 0, aways: 0, dist: 0 };
+        hours[h].minutes += r.minutes;
+        hours[h].aways += (r.aways || 0);
+        hours[h].dist += (r.distractions || 0);
+      });
+      var hourKeys = Object.keys(hours).map(Number).sort(function (a, b) { return a - b; });
+      var maxMin = hourKeys.reduce(function (m, h) { return Math.max(m, hours[h].minutes); }, 1);
+
+      var barsTitle = document.createElement('div');
+      barsTitle.className = 'report-sub';
+      barsTitle.textContent = '哪个时段在专注';
+      dialog.appendChild(barsTitle);
+
+      var bars = document.createElement('div');
+      bars.className = 'report-bars';
+      hourKeys.forEach(function (h) {
+        var item = document.createElement('div');
+        item.className = 'report-bar';
+        var label = document.createElement('span');
+        label.className = 'report-bar-label';
+        label.textContent = pad(h) + ':00';
+        var track = document.createElement('i');
+        track.className = 'report-bar-track';
+        var fill = document.createElement('u');
+        fill.style.width = Math.max(6, Math.round((hours[h].minutes / maxMin) * 100)) + '%';
+        track.appendChild(fill);
+        var val = document.createElement('span');
+        val.className = 'report-bar-val';
+        val.textContent = hours[h].minutes + ' 分钟';
+        item.appendChild(label);
+        item.appendChild(track);
+        item.appendChild(val);
+        bars.appendChild(item);
+      });
+      dialog.appendChild(bars);
+
+      var worstHour = -1;
+      hourKeys.forEach(function (h) {
+        if (worstHour < 0 || hours[h].aways + hours[h].dist > hours[worstHour].aways + hours[worstHour].dist) {
+          worstHour = h;
+        }
+      });
+      var worst = (worstHour >= 0 && (hours[worstHour].aways + hours[worstHour].dist) > 0)
+        ? pad(worstHour) + ':00 前后最容易被打断'
+        : '今天没有明显的高危时段';
+
+      dialog.appendChild(reportRow('最容易断的时段', worst));
+      dialog.appendChild(reportRow('离开页面累计', humanGap(awaySec)));
+
+      var tip = document.createElement('p');
+      tip.className = 'report-tip';
+      var tipText;
+      if (aways >= 2) {
+        tipText = '今天有 ' + aways + ' 次离开页面。明天开始前把手机放到视线之外，这一段大概率能完整走完。';
+      } else if (dist >= 2) {
+        tipText = '手动记了 ' + dist + ' 次走神。下次走神时把念头写在一张纸上，写完再回来，比硬压着省力。';
+      } else if (doneCount === list.length) {
+        tipText = '今天的每一段都完整走完了，把开始时间记下来，明天同一时间再开始。';
+      } else {
+        tipText = '有 ' + (list.length - doneCount) + ' 段提前结束。明天把任务再拆小一点，收尾会轻松很多。';
+      }
+      tip.textContent = tipText;
+      dialog.appendChild(tip);
+    }
+
+    var actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn primary';
+    btn.textContent = '知道了';
+    btn.addEventListener('click', closeReport);
+    actions.appendChild(btn);
+    dialog.appendChild(actions);
+
+    mask.appendChild(dialog);
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask) closeReport();
+    });
+    document.body.appendChild(mask);
+  }
+
   /* ---------------- 交互绑定 ---------------- */
   function bind() {
     el.durationChips.addEventListener('click', function (e) {
@@ -667,6 +908,8 @@
       botReply(text, 'chat');
     });
 
+    el.reportBtn.addEventListener('click', openReport);
+
     el.exportBtn.addEventListener('click', function () {
       var blob = new Blob([JSON.stringify(store.records, null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
@@ -696,6 +939,12 @@
       toast(hasModel() ? '已接入模型' : '已切换回内置话术');
     });
 
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { markAway(); } else { markBack(); }
+    });
+    window.addEventListener('blur', markAway);
+    window.addEventListener('focus', markBack);
+
     window.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
       if (e.code === 'Space' && (state.status === 'running' || state.status === 'paused')) {
@@ -711,7 +960,6 @@
   function init() {
     loadStore();
     bind();
-
     var d = new Date();
     var weeks = ['日', '一', '二', '三', '四', '五', '六'];
     el.todayDate.textContent = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · 周' + weeks[d.getDay()];
@@ -729,6 +977,8 @@
         addMessage('今天已经专注 ' + fmtDuration(todayMin) + '，状态在积累。', 'bot');
       }
     }
+
+    detectServerModel();
   }
 
   document.addEventListener('DOMContentLoaded', init);
